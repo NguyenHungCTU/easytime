@@ -1,4 +1,4 @@
-# EasyTime V1
+# EasyTime V1.1
 
 EasyTime is a desktop timing-path viewer for Innovus data.  It deliberately
 keeps collection, processing, and display separate:
@@ -6,27 +6,31 @@ keeps collection, processing, and display separate:
 1. `innovus_export_easytime.tcl` reads Innovus timing collections and writes
    stable CSV files.
 2. `easytime.py` streams those CSVs into an indexed SQLite database.
-3. The PySide6 GUI queries filtered paths and lazy-loads timing points only for
+3. The Qt GUI queries filtered paths and lazy-loads timing points only for
    the selected path.
 
 No formatted `report_timing` text is parsed, so changing report columns does
 not break the Python side.
 
+V1.1 removes `from __future__ import annotations` and all Python 3.9/3.10-only
+type-hint syntax, allowing the core, CLI, and matching Qt GUI to run on Python
+3.6 and newer.
+
 ## Requirements
 
 - Innovus for the Tcl export step
-- Python 3.10 or newer
-- PySide6 for the desktop GUI
+- Python 3.6 or newer
+- PySide2 on Python 3.6–3.8, or PySide6 on Python 3.9+
 - Python standard library only for import, query, summary, and CSV export
 
-Install PySide6 in your user environment; `sudo` is not needed:
+Install the matching Qt binding in your user environment; `sudo` is not needed:
 
 ```bash
 python3 -m pip install --user -r requirements.txt
 ```
 
 If your compute node has no display, run the GUI through your normal X11/VNC
-environment.  The import-only CLI works without PySide6 and without a display.
+environment.  The import-only CLI works without PySide2/PySide6 and without a display.
 
 ## 1. Export from Innovus
 

@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """EasyTime V1 command-line entry point and desktop launcher."""
 
-from __future__ import annotations
-
 import argparse
 import sqlite3
 import sys
 from pathlib import Path
+from typing import List, Optional
 
 from easytime_core import (
     EasyTimeDatabase,
@@ -18,7 +17,7 @@ from easytime_core import (
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Import Innovus timing collections into SQLite and inspect paths with PySide6."
+        description="Import Innovus timing collections into SQLite and inspect paths with a Qt GUI."
     )
     parser.add_argument(
         "--database",
@@ -54,7 +53,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: Optional[List[str]] = None) -> int:
     arguments = build_parser().parse_args(argv)
     database_path = Path(arguments.database).expanduser()
 
@@ -90,16 +89,17 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if not database_path.is_file() and not arguments.import_dir:
-            database_for_gui: Path | None = None
+            database_for_gui = None
         else:
             database_for_gui = database_path
 
         try:
             from easytime_gui import run_gui
         except ImportError as error:
-            if error.name == "PySide6" or (error.name or "").startswith("PySide6."):
+            qt_module = error.name or ""
+            if qt_module.startswith("PySide6") or qt_module.startswith("PySide2"):
                 print(
-                    "PySide6 is not installed. Install it without sudo using:\n"
+                    "A supported Qt binding is not installed. Install it without sudo using:\n"
                     "  python3 -m pip install --user -r requirements.txt\n\n"
                     "The importer and CLI remain usable with --import-only, --summary, "
                     "or --export-path.",

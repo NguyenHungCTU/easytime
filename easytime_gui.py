@@ -1,34 +1,82 @@
-"""PySide6 desktop interface for EasyTime."""
-
-from __future__ import annotations
+"""Qt desktop interface for EasyTime (PySide2/PySide6 compatible)."""
 
 import sqlite3
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
-from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt
-from PySide6.QtGui import QAction, QColor, QFont
-from PySide6.QtWidgets import (
-    QAbstractItemView,
-    QApplication,
-    QCheckBox,
-    QComboBox,
-    QDoubleSpinBox,
-    QFileDialog,
-    QGridLayout,
-    QGroupBox,
-    QHBoxLayout,
-    QLabel,
-    QLineEdit,
-    QMainWindow,
-    QMessageBox,
-    QPushButton,
-    QSpinBox,
-    QSplitter,
-    QTableView,
-    QVBoxLayout,
-    QWidget,
-)
+try:
+    from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt
+    from PySide6.QtGui import QAction, QColor, QFont
+    from PySide6.QtWidgets import (
+        QAbstractItemView,
+        QApplication,
+        QCheckBox,
+        QComboBox,
+        QDoubleSpinBox,
+        QFileDialog,
+        QGridLayout,
+        QGroupBox,
+        QHBoxLayout,
+        QLabel,
+        QLineEdit,
+        QMainWindow,
+        QMessageBox,
+        QPushButton,
+        QSpinBox,
+        QSplitter,
+        QTableView,
+        QVBoxLayout,
+        QWidget,
+    )
+    QT_API = "PySide6"
+except ImportError:
+    from PySide2.QtCore import QAbstractTableModel, QModelIndex, Qt
+    from PySide2.QtGui import QColor, QFont
+    from PySide2.QtWidgets import (
+        QAction,
+        QAbstractItemView,
+        QApplication,
+        QCheckBox,
+        QComboBox,
+        QDoubleSpinBox,
+        QFileDialog,
+        QGridLayout,
+        QGroupBox,
+        QHBoxLayout,
+        QLabel,
+        QLineEdit,
+        QMainWindow,
+        QMessageBox,
+        QPushButton,
+        QSpinBox,
+        QSplitter,
+        QTableView,
+        QVBoxLayout,
+        QWidget,
+    )
+    QT_API = "PySide2"
+
+
+def _enum_value(owner, legacy_name, scoped_group):
+    if hasattr(owner, legacy_name):
+        return getattr(owner, legacy_name)
+    return getattr(getattr(owner, scoped_group), legacy_name)
+
+
+DISPLAY_ROLE = _enum_value(Qt, "DisplayRole", "ItemDataRole")
+TOOLTIP_ROLE = _enum_value(Qt, "ToolTipRole", "ItemDataRole")
+ALIGNMENT_ROLE = _enum_value(Qt, "TextAlignmentRole", "ItemDataRole")
+BACKGROUND_ROLE = _enum_value(Qt, "BackgroundRole", "ItemDataRole")
+FOREGROUND_ROLE = _enum_value(Qt, "ForegroundRole", "ItemDataRole")
+FONT_ROLE = _enum_value(Qt, "FontRole", "ItemDataRole")
+HORIZONTAL = _enum_value(Qt, "Horizontal", "Orientation")
+ALIGN_RIGHT = _enum_value(Qt, "AlignRight", "AlignmentFlag")
+ALIGN_VCENTER = _enum_value(Qt, "AlignVCenter", "AlignmentFlag")
+TEXT_SELECTABLE = _enum_value(Qt, "TextSelectableByMouse", "TextInteractionFlag")
+WAIT_CURSOR = _enum_value(Qt, "WaitCursor", "CursorShape")
+SELECT_ROWS = _enum_value(QAbstractItemView, "SelectRows", "SelectionBehavior")
+SINGLE_SELECTION = _enum_value(QAbstractItemView, "SingleSelection", "SelectionMode")
+YES_BUTTON = _enum_value(QMessageBox, "Yes", "StandardButton")
 
 from easytime_core import (
     EasyTimeDatabase,
@@ -50,18 +98,18 @@ def _display(value: Any) -> str:
 class RowTableModel(QAbstractTableModel):
     def __init__(
         self,
-        columns: Sequence[tuple[str, str]],
+        columns: Sequence[Tuple[str, str]],
         *,
         kind: str,
-        parent: QWidget | None = None,
+        parent: Optional[QWidget] = None,
     ) -> None:
         super().__init__(parent)
         self.columns = list(columns)
-        self.rows: list[dict[str, Any]] = []
+        self.rows = []  # type: List[Dict[str, Any]]
         self.kind = kind
         self.high_delay = 0.100
 
-    def replace_rows(self, rows: list[dict[str, Any]]) -> None:
+    def replace_rows(self, rows: List[Dict[str, Any]]) -> None:
         self.beginResetModel()
         self.rows = rows
         self.endResetModel()
@@ -72,26 +120,26 @@ class RowTableModel(QAbstractTableModel):
     def columnCount(self, parent: QModelIndex = QModelIndex()) -> int:  # noqa: N802
         return 0 if parent.isValid() else len(self.columns)
 
-    def headerData(self, section: int, orientation: Qt.Orientation, role: int = Qt.ItemDataRole.DisplayRole) -> Any:  # noqa: N802
-        if role != Qt.ItemDataRole.DisplayRole:
+    def headerData(self, section: int, orientation: int, role: int = DISPLAY_ROLE) -> Any:  # noqa: N802
+        if role != DISPLAY_ROLE:
             return None
-        if orientation == Qt.Orientation.Horizontal and 0 <= section < len(self.columns):
+        if orientation == HORIZONTAL and 0 <= section < len(self.columns):
             return self.columns[section][1]
         return section + 1
 
-    def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
+    def data(self, index: QModelIndex, role: int = DISPLAY_ROLE) -> Any:
         if not index.isValid() or not (0 <= index.row() < len(self.rows)):
             return None
         key = self.columns[index.column()][0]
         row = self.rows[index.row()]
         value = row.get(key)
-        if role == Qt.ItemDataRole.DisplayRole:
+        if role == DISPLAY_ROLE:
             return _display(value)
-        if role == Qt.ItemDataRole.ToolTipRole:
+        if role == TOOLTIP_ROLE:
             return _display(value)
-        if role == Qt.ItemDataRole.TextAlignmentRole and isinstance(value, (int, float)):
-            return Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
-        if role == Qt.ItemDataRole.BackgroundRole:
+        if role == ALIGNMENT_ROLE and isinstance(value, (int, float)):
+            return ALIGN_RIGHT | ALIGN_VCENTER
+        if role == BACKGROUND_ROLE:
             if self.kind == "path" and row.get("slack") is not None and row["slack"] < 0:
                 return QColor("#ffe1e1")
             if self.kind == "point" and key == "delay":
@@ -108,14 +156,14 @@ class RowTableModel(QAbstractTableModel):
                 color = section_colors.get(str(row.get("section", "")))
                 if color:
                     return QColor(color)
-        if role == Qt.ItemDataRole.ForegroundRole:
+        if role == FOREGROUND_ROLE:
             if self.kind == "path" and row.get("slack") is not None and row["slack"] < 0:
                 return QColor("#9b1010")
             if self.kind == "point" and key == "delay":
                 delay = row.get("delay")
                 if delay is not None and delay >= self.high_delay:
                     return QColor("#8a4300")
-        if role == Qt.ItemDataRole.FontRole:
+        if role == FONT_ROLE:
             if self.kind == "path" and key == "slack":
                 font = QFont()
                 font.setBold(True)
@@ -158,17 +206,17 @@ POINT_COLUMNS = (
 
 
 class EasyTimeWindow(QMainWindow):
-    def __init__(self, database: str | Path | None = None) -> None:
+    def __init__(self, database: Optional[Union[str, Path]] = None) -> None:
         super().__init__()
-        self.setWindowTitle("EasyTime V1")
+        self.setWindowTitle("EasyTime V1.1")
         self.resize(1500, 900)
-        self.database: EasyTimeDatabase | None = None
-        self.database_path: Path | None = None
-        self.selected_path_id: int | None = None
+        self.database = None  # type: Optional[EasyTimeDatabase]
+        self.database_path = None  # type: Optional[Path]
+        self.selected_path_id = None  # type: Optional[int]
 
         self.path_model = RowTableModel(PATH_COLUMNS, kind="path", parent=self)
         self.point_model = RowTableModel(POINT_COLUMNS, kind="point", parent=self)
-        self.header_labels: dict[str, QLabel] = {}
+        self.header_labels = {}  # type: Dict[str, QLabel]
         self._build_actions()
         self._build_ui()
         self._set_database_enabled(False)
@@ -256,8 +304,8 @@ class EasyTimeWindow(QMainWindow):
 
         self.path_table = QTableView()
         self.path_table.setModel(self.path_model)
-        self.path_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.path_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.path_table.setSelectionBehavior(SELECT_ROWS)
+        self.path_table.setSelectionMode(SINGLE_SELECTION)
         self.path_table.setAlternatingRowColors(True)
         self.path_table.setSortingEnabled(False)
         self.path_table.verticalHeader().setVisible(False)
@@ -295,7 +343,7 @@ class EasyTimeWindow(QMainWindow):
             title_label = QLabel(f"{title}:")
             title_label.setStyleSheet("font-weight: 600")
             value_label = QLabel("-")
-            value_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            value_label.setTextInteractionFlags(TEXT_SELECTABLE)
             value_label.setWordWrap(True)
             self.header_labels[key] = value_label
             header_grid.addWidget(title_label, row, column)
@@ -316,7 +364,7 @@ class EasyTimeWindow(QMainWindow):
 
         self.point_table = QTableView()
         self.point_table.setModel(self.point_model)
-        self.point_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.point_table.setSelectionBehavior(SELECT_ROWS)
         self.point_table.setAlternatingRowColors(True)
         self.point_table.verticalHeader().setVisible(False)
         self.point_table.horizontalHeader().setStretchLastSection(True)
@@ -328,7 +376,7 @@ class EasyTimeWindow(QMainWindow):
         detail_layout.addLayout(point_controls)
         detail_layout.addWidget(self.point_table, 1)
 
-        splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter = QSplitter(HORIZONTAL)
         splitter.addWidget(self.path_table)
         splitter.addWidget(detail_widget)
         splitter.setSizes([650, 850])
@@ -375,7 +423,7 @@ class EasyTimeWindow(QMainWindow):
         self.selected_path_id = None
         self._populate_filters()
         self._set_database_enabled(True)
-        self.setWindowTitle(f"EasyTime V1 — {self.database_path.name}")
+        self.setWindowTitle(f"EasyTime V1.1 — {self.database_path.name}")
         self.refresh_paths()
         return True
 
@@ -394,7 +442,7 @@ class EasyTimeWindow(QMainWindow):
         self._populate_combo(self.view_combo, self.database.filter_values("analysis_view"))
 
     @staticmethod
-    def _optional_float(edit: QLineEdit, label: str) -> float | None:
+    def _optional_float(edit: QLineEdit, label: str) -> Optional[float]:
         text = edit.text().strip()
         if not text:
             return None
@@ -506,9 +554,9 @@ class EasyTimeWindow(QMainWindow):
                 "Replace database?",
                 f"{target} already exists. Replace it with the new import?",
             )
-            if answer != QMessageBox.StandardButton.Yes:
+            if answer != YES_BUTTON:
                 return
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        QApplication.setOverrideCursor(WAIT_CURSOR)
         try:
             stats = import_csv_directory(directory, target)
         except (EasyTimeError, OSError, sqlite3.Error) as error:
@@ -554,10 +602,12 @@ class EasyTimeWindow(QMainWindow):
         super().closeEvent(event)
 
 
-def run_gui(database: str | Path | None = None) -> int:
+def run_gui(database: Optional[Union[str, Path]] = None) -> int:
     application = QApplication.instance() or QApplication([])
     application.setApplicationName("EasyTime")
     application.setStyle("Fusion")
     window = EasyTimeWindow(database)
     window.show()
-    return application.exec()
+    if hasattr(application, "exec"):
+        return application.exec()
+    return application.exec_()

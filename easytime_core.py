@@ -4,15 +4,15 @@ The module intentionally has no GUI or third-party dependencies.  CSV files are
 streamed into SQLite, while timing points are fetched only for a selected path.
 """
 
-from __future__ import annotations
-
 import csv
 import os
 import sqlite3
 import tempfile
-from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterable, Iterator, Mapping, Sequence
+from typing import Any, Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Tuple, Union
+
+
+PathInput = Union[str, os.PathLike]
 
 
 SCHEMA_VERSION = "1"
@@ -151,36 +151,46 @@ class EasyTimeError(RuntimeError):
     """Raised when an EasyTime data file or database is invalid."""
 
 
-@dataclass
 class ImportStats:
-    paths_imported: int = 0
-    paths_skipped: int = 0
-    points_imported: int = 0
-    points_skipped: int = 0
-    warnings: list[str] = field(default_factory=list)
+    def __init__(self):
+        self.paths_imported = 0
+        self.paths_skipped = 0
+        self.points_imported = 0
+        self.points_skipped = 0
+        self.warnings = []  # type: List[str]
 
 
-@dataclass(frozen=True)
 class PathFilters:
-    check_type: str = ""
-    path_group: str = ""
-    analysis_view: str = ""
-    beginpoint: str = ""
-    endpoint: str = ""
-    slack_min: float | None = None
-    slack_max: float | None = None
-    violations_only: bool = False
+    def __init__(
+        self,
+        check_type="",
+        path_group="",
+        analysis_view="",
+        beginpoint="",
+        endpoint="",
+        slack_min=None,
+        slack_max=None,
+        violations_only=False,
+    ):
+        self.check_type = check_type
+        self.path_group = path_group
+        self.analysis_view = analysis_view
+        self.beginpoint = beginpoint
+        self.endpoint = endpoint
+        self.slack_min = slack_min
+        self.slack_max = slack_max
+        self.violations_only = violations_only
 
 
 def _normalise_header(value: str) -> str:
     return "_".join(value.strip().lower().replace("-", "_").split())
 
 
-def _header_map(fieldnames: Sequence[str] | None, aliases: Mapping[str, Sequence[str]]) -> dict[str, str]:
+def _header_map(fieldnames: Optional[Sequence[str]], aliases: Mapping[str, Sequence[str]]) -> Dict[str, str]:
     if not fieldnames:
         raise EasyTimeError("CSV has no header")
     available = {_normalise_header(name): name for name in fieldnames}
-    result: dict[str, str] = {}
+    result = {}  # type: Dict[str, str]
     for target, choices in aliases.items():
         for choice in choices:
             source = available.get(_normalise_header(choice))
@@ -199,7 +209,7 @@ def _text(value: Any, default: str = "") -> str:
     return result
 
 
-def _float(value: Any) -> float | None:
+def _float(value: Any) -> Optional[float]:
     value = _text(value)
     if not value:
         return None
@@ -209,7 +219,7 @@ def _float(value: Any) -> float | None:
         return None
 
 
-def _int(value: Any, default: int | None = None) -> int | None:
+def _int(value: Any, default: Optional[int] = None) -> Optional[int]:
     value = _text(value)
     if not value:
         return default
@@ -228,12 +238,13 @@ def _mapped(row: Mapping[str, Any], mapping: Mapping[str, str], name: str) -> An
     return row.get(source, "") if source else ""
 
 
-def connect_database(database: os.PathLike[str] | str, *, read_only: bool = False) -> sqlite3.Connection:
+def connect_database(database: PathInput, *, read_only: bool = False) -> sqlite3.Connection:
     path = Path(database).expanduser().resolve()
     if read_only:
         connection = sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)
     else:
-        connection = sqlite3.connect(path)
+        # Python 3.6 sqlite3 does not consistently accept pathlib.Path.
+        connection = sqlite3.connect(str(path))
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys = ON")
     return connection
@@ -317,7 +328,7 @@ def create_schema(connection: sqlite3.Connection) -> None:
     )
 
 
-def _path_tuple(row: Mapping[str, Any], mapping: Mapping[str, str], line_number: int) -> tuple[Any, ...]:
+def _path_tuple(row: Mapping[str, Any], mapping: Mapping[str, str], line_number: int) -> Tuple[Any, ...]:
     path_id = _int(_mapped(row, mapping, "path_id"))
     slack = _float(_mapped(row, mapping, "slack"))
     if path_id is None:
@@ -325,7 +336,7 @@ def _path_tuple(row: Mapping[str, Any], mapping: Mapping[str, str], line_number:
     if slack is None:
         raise ValueError(f"line {line_number}: invalid Slack")
 
-    values: dict[str, Any] = {}
+    values = {}  # type: Dict[str, Any]
     for field_name in PATH_FIELDS:
         raw = _mapped(row, mapping, field_name)
         if field_name == "path_id":
@@ -348,8 +359,8 @@ def _point_tuple(
     row: Mapping[str, Any],
     mapping: Mapping[str, str],
     line_number: int,
-    section_state: dict[int, str],
-) -> tuple[Any, ...]:
+    section_state: Dict[int, str],
+) -> Tuple[Any, ...]:
     path_id = _int(_mapped(row, mapping, "path_id"))
     point_index = _int(_mapped(row, mapping, "point_index"))
     if path_id is None or point_index is None:
@@ -375,7 +386,7 @@ def _point_tuple(
             section = "capture_clock"
         section_state[path_id] = state
 
-    values: dict[str, Any] = {}
+    values = {}  # type: Dict[str, Any]
     for field_name in POINT_FIELDS:
         raw = _mapped(row, mapping, field_name)
         if field_name == "path_id":
@@ -400,11 +411,11 @@ def _point_tuple(
 def _batched_insert(
     connection: sqlite3.Connection,
     sql: str,
-    rows: Iterable[tuple[Any, ...]],
+    rows: Iterable[Tuple[Any, ...]],
     *,
     batch_size: int = 5000,
 ) -> int:
-    batch: list[tuple[Any, ...]] = []
+    batch = []  # type: List[Tuple[Any, ...]]
     inserted = 0
     for row in rows:
         batch.append(row)
@@ -418,7 +429,7 @@ def _batched_insert(
     return inserted
 
 
-def _iter_paths(csv_path: Path, stats: ImportStats) -> Iterator[tuple[Any, ...]]:
+def _iter_paths(csv_path: Path, stats: ImportStats) -> Iterator[Tuple[Any, ...]]:
     with csv_path.open("r", encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
         mapping = _header_map(reader.fieldnames, PATH_ALIASES)
@@ -435,8 +446,8 @@ def _iter_paths(csv_path: Path, stats: ImportStats) -> Iterator[tuple[Any, ...]]
                     stats.warnings.append(str(error))
 
 
-def _iter_points(csv_path: Path, stats: ImportStats) -> Iterator[tuple[Any, ...]]:
-    section_state: dict[int, str] = {}
+def _iter_points(csv_path: Path, stats: ImportStats) -> Iterator[Tuple[Any, ...]]:
+    section_state = {}  # type: Dict[int, str]
     with csv_path.open("r", encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
         mapping = _header_map(reader.fieldnames, POINT_ALIASES)
@@ -475,8 +486,8 @@ def _import_metadata(connection: sqlite3.Connection, meta_path: Path) -> None:
 
 
 def import_csv_directory(
-    input_directory: os.PathLike[str] | str,
-    database: os.PathLike[str] | str,
+    input_directory: PathInput,
+    database: PathInput,
 ) -> ImportStats:
     """Atomically import Innovus CSVs into a new SQLite database."""
 
@@ -492,7 +503,7 @@ def import_csv_directory(
     database_path.parent.mkdir(parents=True, exist_ok=True)
     stats = ImportStats()
     temporary_fd, temporary_name = tempfile.mkstemp(
-        prefix=f".{database_path.name}.", suffix=".tmp", dir=database_path.parent
+        prefix=f".{database_path.name}.", suffix=".tmp", dir=str(database_path.parent)
     )
     os.close(temporary_fd)
     temporary_path = Path(temporary_name)
@@ -502,7 +513,7 @@ def import_csv_directory(
     point_columns = ",".join(POINT_FIELDS)
     point_placeholders = ",".join("?" for _ in POINT_FIELDS)
 
-    connection: sqlite3.Connection | None = None
+    connection = None  # type: Optional[sqlite3.Connection]
     try:
         connection = connect_database(temporary_path)
         create_schema(connection)
@@ -564,7 +575,7 @@ def validate_database(connection: sqlite3.Connection) -> None:
 class EasyTimeDatabase:
     """Read/query facade used by both the GUI and CLI."""
 
-    def __init__(self, database: os.PathLike[str] | str):
+    def __init__(self, database: PathInput):
         self.path = Path(database).expanduser().resolve()
         self.connection = connect_database(self.path, read_only=True)
         validate_database(self.connection)
@@ -579,9 +590,9 @@ class EasyTimeDatabase:
         self.close()
 
     @staticmethod
-    def _where(filters: PathFilters) -> tuple[str, list[Any]]:
-        conditions: list[str] = []
-        parameters: list[Any] = []
+    def _where(filters: PathFilters) -> Tuple[str, List[Any]]:
+        conditions = []  # type: List[str]
+        parameters = []  # type: List[Any]
         for column, value in (
             ("check_type", filters.check_type),
             ("path_group", filters.path_group),
@@ -612,11 +623,11 @@ class EasyTimeDatabase:
 
     def query_paths(
         self,
-        filters: PathFilters | None = None,
+        filters: Optional[PathFilters] = None,
         *,
         limit: int = 1000,
         offset: int = 0,
-    ) -> list[dict[str, Any]]:
+    ) -> List[Dict[str, Any]]:
         if limit < 1 or offset < 0:
             raise ValueError("limit must be positive and offset must be non-negative")
         where, parameters = self._where(filters or PathFilters())
@@ -628,7 +639,7 @@ class EasyTimeDatabase:
         ).fetchall()
         return [dict(row) for row in rows]
 
-    def count_paths(self, filters: PathFilters | None = None) -> int:
+    def count_paths(self, filters: Optional[PathFilters] = None) -> int:
         where, parameters = self._where(filters or PathFilters())
         return int(
             self.connection.execute(
@@ -636,20 +647,20 @@ class EasyTimeDatabase:
             ).fetchone()[0]
         )
 
-    def get_path(self, path_id: int) -> dict[str, Any] | None:
+    def get_path(self, path_id: int) -> Optional[Dict[str, Any]]:
         row = self.connection.execute(
             "SELECT * FROM timing_paths WHERE path_id = ?", (path_id,)
         ).fetchone()
         return dict(row) if row else None
 
-    def get_points(self, path_id: int) -> list[dict[str, Any]]:
+    def get_points(self, path_id: int) -> List[Dict[str, Any]]:
         rows = self.connection.execute(
             "SELECT * FROM timing_points WHERE path_id = ? ORDER BY point_index",
             (path_id,),
         ).fetchall()
         return [dict(row) for row in rows]
 
-    def filter_values(self, column: str) -> list[str]:
+    def filter_values(self, column: str) -> List[str]:
         allowed = {"check_type", "path_group", "analysis_view"}
         if column not in allowed:
             raise ValueError(f"Unsupported filter column: {column}")
@@ -659,7 +670,7 @@ class EasyTimeDatabase:
         ).fetchall()
         return [str(row[0]) for row in rows]
 
-    def summary(self) -> dict[str, Any]:
+    def summary(self) -> Dict[str, Any]:
         row = self.connection.execute(
             """
             SELECT COUNT(*) AS total_paths,
@@ -672,7 +683,7 @@ class EasyTimeDatabase:
         ).fetchone()
         return dict(row)
 
-    def export_selected_path_csv(self, path_id: int, output: os.PathLike[str] | str) -> Path:
+    def export_selected_path_csv(self, path_id: int, output: PathInput) -> Path:
         path = self.get_path(path_id)
         if path is None:
             raise EasyTimeError(f"Path {path_id} does not exist")
