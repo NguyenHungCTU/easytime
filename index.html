@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EasyTime Web Local</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f4f6f8;
+      --panel: #ffffff;
+      --line: #dce2e8;
+      --line-strong: #b9c4ce;
+      --text: #17212b;
+      --muted: #617180;
+      --brand: #155eef;
+      --brand-soft: #e9f0ff;
+      --danger: #b42318;
+      --danger-soft: #fee4e2;
+      --warning: #9a4d00;
+      --warning-soft: #ffead1;
+      --success: #067647;
+      --success-soft: #dcfae6;
+      --launch: #e8f1ff;
+      --begin: #dff7e7;
+      --end: #ffe8f1;
+      --capture: #eee8ff;
+      --shadow: 0 1px 3px rgba(16, 24, 40, .08);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-size: 13px; }
+    button, input, select { font: inherit; }
+    button, .button-link {
+      border: 1px solid var(--line-strong); background: #fff; color: var(--text);
+      border-radius: 6px; padding: 7px 12px; cursor: pointer; text-decoration: none;
+    }
+    button:hover, .button-link:hover { border-color: var(--brand); color: var(--brand); }
+    button.primary { background: var(--brand); color: #fff; border-color: var(--brand); }
+    button:disabled { opacity: .45; cursor: default; }
+    input, select {
+      width: 100%; min-width: 0; padding: 7px 8px; border: 1px solid var(--line-strong);
+      border-radius: 6px; color: var(--text); background: #fff;
+    }
+    input:focus, select:focus { outline: 2px solid #b9d0ff; border-color: var(--brand); }
+    header {
+      height: 58px; padding: 0 18px; display: flex; align-items: center; gap: 12px;
+      color: #fff; background: #12263a; border-bottom: 1px solid #081a2a;
+    }
+    header h1 { margin: 0; font-size: 19px; letter-spacing: .1px; }
+    header .subtitle { color: #b9c8d5; }
+    header .spacer { flex: 1; }
+    .local-badge { background: #144e38; border: 1px solid #2e765b; padding: 5px 9px; border-radius: 99px; }
+    #serverStatus { color: #c9d5df; }
+    main { padding: 14px; }
+    .summary { display: grid; grid-template-columns: repeat(5, minmax(130px, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .card, .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); }
+    .card { padding: 12px 14px; }
+    .card .label { color: var(--muted); font-size: 12px; }
+    .card .value { font-size: 21px; font-weight: 700; margin-top: 3px; font-variant-numeric: tabular-nums; }
+    .card.danger .value { color: var(--danger); }
+    .filters { padding: 12px; margin-bottom: 12px; }
+    .filter-grid { display: grid; grid-template-columns: repeat(6, minmax(120px, 1fr)); gap: 9px 10px; align-items: end; }
+    .field label { display: block; color: var(--muted); font-size: 11px; margin-bottom: 4px; }
+    .field.check { display: flex; gap: 8px; align-items: center; min-height: 32px; }
+    .field.check input { width: auto; }
+    .filter-actions { display: flex; justify-content: flex-end; gap: 7px; }
+    .workspace { display: grid; grid-template-columns: minmax(480px, .85fr) minmax(620px, 1.15fr); gap: 12px; min-height: calc(100vh - 260px); }
+    .panel { min-width: 0; overflow: hidden; }
+    .panel-head { min-height: 44px; padding: 8px 11px; display: flex; gap: 9px; align-items: center; border-bottom: 1px solid var(--line); }
+    .panel-head h2 { margin: 0; font-size: 14px; }
+    .panel-head .spacer { flex: 1; }
+    .muted { color: var(--muted); }
+    .table-wrap { overflow: auto; height: calc(100vh - 326px); min-height: 420px; }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; white-space: nowrap; }
+    th { position: sticky; top: 0; z-index: 2; background: #f7f9fb; color: #485766; text-align: left; font-size: 11px; font-weight: 650; }
+    th, td { border-bottom: 1px solid #e7ebef; padding: 7px 8px; max-width: 330px; overflow: hidden; text-overflow: ellipsis; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    tbody tr { background: #fff; }
+    tbody tr:nth-child(even) { background: #fbfcfd; }
+    tbody tr:hover { background: #eef4ff; }
+    #pathBody tr { cursor: pointer; }
+    #pathBody tr.selected { background: #dfeaff; box-shadow: inset 3px 0 var(--brand); }
+    .slack-bad { color: var(--danger); font-weight: 700; background: var(--danger-soft); }
+    .status { display: inline-block; padding: 2px 6px; border-radius: 99px; font-size: 10px; font-weight: 700; }
+    .status.violated { color: var(--danger); background: var(--danger-soft); }
+    .status.met { color: var(--success); background: var(--success-soft); }
+    .pager { padding: 8px 10px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 7px; }
+    .pager .spacer { flex: 1; }
+    .detail-scroll { overflow: auto; height: calc(100vh - 326px); min-height: 420px; }
+    .detail-empty { padding: 40px 20px; text-align: center; color: var(--muted); }
+    .detail-grid { display: grid; grid-template-columns: repeat(3, minmax(160px, 1fr)); gap: 0; border-bottom: 1px solid var(--line); }
+    .metric { min-width: 0; padding: 8px 10px; border-right: 1px solid #edf0f2; border-bottom: 1px solid #edf0f2; }
+    .metric .key { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .25px; }
+    .metric .val { margin-top: 3px; font-weight: 600; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+    .detail-tools { position: sticky; top: 0; z-index: 4; background: #fff; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+    .detail-tools .spacer { flex: 1; }
+    .detail-tools input { width: 88px; }
+    #detailContent table th { top: 45px; z-index: 3; }
+    #captureNote { padding: 7px 10px; color: var(--warning); background: #fffaf3; border-bottom: 1px solid #ffe0b5; }
+    .section-label { display: inline-block; padding: 2px 5px; border-radius: 4px; font-size: 10px; }
+    tr.section-launch_clock { background: var(--launch); }
+    tr.section-beginpoint { background: var(--begin); font-weight: 600; }
+    tr.section-endpoint { background: var(--end); font-weight: 600; }
+    tr.section-capture_clock { background: var(--capture); }
+    td.high-delay { color: var(--warning); background: var(--warning-soft); font-weight: 700; }
+    .error { display: none; margin-bottom: 12px; padding: 10px 12px; border: 1px solid #f1a6a1; border-radius: 7px; color: var(--danger); background: var(--danger-soft); }
+    .error.visible { display: block; }
+    @media (max-width: 1180px) {
+      .workspace { grid-template-columns: 1fr; }
+      .table-wrap, .detail-scroll { height: 520px; }
+      .filter-grid { grid-template-columns: repeat(3, minmax(140px, 1fr)); }
+    }
+    @media (max-width: 720px) {
+      .summary { grid-template-columns: repeat(2, 1fr); }
+      .filter-grid, .detail-grid { grid-template-columns: 1fr; }
+      header .subtitle { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>EasyTime Web Local 1.2</h1>
+    <span class="subtitle">Timing path debugger</span>
+    <span class="spacer"></span>
+    <span id="serverStatus">Starting...</span>
+    <span class="local-badge">127.0.0.1 only</span>
+  </header>
+  <main>
+    <div id="errorBanner" class="error"></div>
+    <section class="summary">
+      <div class="card"><div class="label">Total paths</div><div id="sumPaths" class="value">—</div></div>
+      <div class="card danger"><div class="label">Violations</div><div id="sumViol" class="value">—</div></div>
+      <div class="card danger"><div class="label">Worst slack</div><div id="sumWorst" class="value">—</div></div>
+      <div class="card"><div class="label">Best slack</div><div id="sumBest" class="value">—</div></div>
+      <div class="card"><div class="label">Timing points</div><div id="sumPoints" class="value">—</div></div>
+    </section>
+
+    <section class="panel filters">
+      <form id="filterForm" class="filter-grid">
+        <div class="field"><label for="checkType">Check type</label><select id="checkType"></select></div>
+        <div class="field"><label for="pathGroup">Path group</label><select id="pathGroup"></select></div>
+        <div class="field"><label for="analysisView">Analysis view</label><select id="analysisView"></select></div>
+        <div class="field"><label for="beginpoint">Beginpoint contains</label><input id="beginpoint" placeholder="cpu_module/..."></div>
+        <div class="field"><label for="endpoint">Endpoint contains</label><input id="endpoint" placeholder="sysctrl/..."></div>
+        <div class="field"><label for="pageSize">Paths per page</label><select id="pageSize"><option>50</option><option>100</option><option selected>200</option><option>500</option></select></div>
+        <div class="field"><label for="slackMin">Slack min</label><input id="slackMin" inputmode="decimal" placeholder="blank"></div>
+        <div class="field"><label for="slackMax">Slack max</label><input id="slackMax" inputmode="decimal" placeholder="blank"></div>
+        <label class="field check"><input id="violOnly" type="checkbox"> Violations only</label>
+        <div></div><div></div>
+        <div class="filter-actions"><button id="clearFilters" type="button">Clear</button><button class="primary" type="submit">Apply</button></div>
+      </form>
+    </section>
+
+    <section class="workspace">
+      <div class="panel">
+        <div class="panel-head"><h2>Timing paths</h2><span id="pathStatus" class="muted">Loading...</span></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th class="num">ID</th><th class="num">Slack</th><th>Status</th><th>Check</th><th>Path group</th><th>View</th><th>Beginpoint</th><th>Endpoint</th><th class="num">Points</th></tr></thead>
+            <tbody id="pathBody"></tbody>
+          </table>
+        </div>
+        <div class="pager"><button id="prevPage">Previous</button><button id="nextPage">Next</button><span class="spacer"></span><span id="pageInfo" class="muted">—</span></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h2>Selected path</h2><span id="detailTitle" class="muted">Select a row</span></div>
+        <div id="detailScroll" class="detail-scroll">
+          <div id="detailEmpty" class="detail-empty">Select a timing path to load its header and timing points.</div>
+          <div id="detailContent" hidden>
+            <div id="detailGrid" class="detail-grid"></div>
+            <div id="captureNote"></div>
+            <div class="detail-tools">
+              <strong>Timing points</strong><span id="pointCount" class="muted"></span><span class="spacer"></span>
+              <label for="delayThreshold">Highlight delay ≥</label><input id="delayThreshold" type="number" value="0.1" step="0.01" min="0">
+              <a id="exportPath" class="button-link" href="#">Export CSV</a>
+            </div>
+            <table>
+              <thead><tr><th class="num">#</th><th>Section</th><th>Object / pin</th><th>Instance</th><th>Cell</th><th>Arc</th><th>Trans</th><th class="num">Delay</th><th class="num">Arrival</th><th class="num">Slew</th><th class="num">Fanout</th><th class="num">Load</th><th class="num">X</th><th class="num">Y</th></tr></thead>
+              <tbody id="pointBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    "use strict";
+    var state = {
+      offset: 0, limit: 200, total: 0, selectedId: null, detail: null,
+      pathRequest: 0, detailRequest: 0
+    };
+    var byId = function (id) { return document.getElementById(id); };
+
+    function formatValue(value, digits) {
+      if (value === null || value === undefined || value === "") return "—";
+      if (typeof value === "number" && Number.isFinite(value)) {
+        return digits === undefined ? String(value) : value.toFixed(digits);
+      }
+      return String(value);
+    }
+
+    function showError(message) {
+      var banner = byId("errorBanner");
+      banner.textContent = message || "";
+      banner.classList.toggle("visible", Boolean(message));
+    }
+
+    async function requestJson(url) {
+      var response = await fetch(url, { cache: "no-store" });
+      var data;
+      try { data = await response.json(); } catch (error) { data = {}; }
+      if (!response.ok) throw new Error(data.error || ("Request failed: " + response.status));
+      return data;
+    }
+
+    function fillSelect(element, values) {
+      element.textContent = "";
+      var all = document.createElement("option");
+      all.value = ""; all.textContent = "All"; element.appendChild(all);
+      values.forEach(function (value) {
+        var option = document.createElement("option");
+        option.value = value; option.textContent = value; element.appendChild(option);
+      });
+    }
+
+    async function loadMeta() {
+      var data = await requestJson("/api/meta");
+      var summary = data.summary;
+      byId("sumPaths").textContent = formatValue(summary.total_paths);
+      byId("sumViol").textContent = formatValue(summary.violated_paths || 0);
+      byId("sumWorst").textContent = formatValue(summary.worst_slack, 4);
+      byId("sumBest").textContent = formatValue(summary.best_slack, 4);
+      byId("sumPoints").textContent = formatValue(summary.total_points || 0);
+      fillSelect(byId("checkType"), data.filters.check_types);
+      fillSelect(byId("pathGroup"), data.filters.path_groups);
+      fillSelect(byId("analysisView"), data.filters.analysis_views);
+      byId("serverStatus").textContent = "Local database ready";
+    }
+
+    function queryParameters() {
+      var params = new URLSearchParams();
+      var fields = [
+        ["check_type", "checkType"], ["path_group", "pathGroup"],
+        ["analysis_view", "analysisView"], ["beginpoint", "beginpoint"],
+        ["endpoint", "endpoint"], ["slack_min", "slackMin"], ["slack_max", "slackMax"]
+      ];
+      fields.forEach(function (item) {
+        var value = byId(item[1]).value.trim();
+        if (value) params.set(item[0], value);
+      });
+      if (byId("violOnly").checked) params.set("violations_only", "1");
+      state.limit = Number(byId("pageSize").value) || 200;
+      params.set("limit", String(state.limit));
+      params.set("offset", String(state.offset));
+      return params;
+    }
+
+    function makeCell(value, className) {
+      var cell = document.createElement("td");
+      cell.textContent = formatValue(value);
+      cell.title = value === null || value === undefined ? "" : String(value);
+      if (className) cell.className = className;
+      return cell;
+    }
+
+    function statusCell(value) {
+      var cell = document.createElement("td");
+      var badge = document.createElement("span");
+      badge.textContent = value || "—";
+      badge.className = "status " + (String(value).toLowerCase() === "violated" ? "violated" : "met");
+      cell.appendChild(badge);
+      return cell;
+    }
+
+    function renderPaths(rows) {
+      var body = byId("pathBody"); body.textContent = "";
+      rows.forEach(function (row) {
+        var tr = document.createElement("tr");
+        tr.dataset.pathId = String(row.path_id);
+        if (row.path_id === state.selectedId) tr.classList.add("selected");
+        tr.appendChild(makeCell(row.path_id, "num"));
+        tr.appendChild(makeCell(row.slack, "num" + (row.slack < 0 ? " slack-bad" : "")));
+        tr.appendChild(statusCell(row.status));
+        tr.appendChild(makeCell(row.check_type)); tr.appendChild(makeCell(row.path_group));
+        tr.appendChild(makeCell(row.analysis_view)); tr.appendChild(makeCell(row.beginpoint));
+        tr.appendChild(makeCell(row.endpoint)); tr.appendChild(makeCell(row.point_count, "num"));
+        tr.addEventListener("click", function () { loadDetail(row.path_id); });
+        body.appendChild(tr);
+      });
+    }
+
+    function updatePager() {
+      var start = state.total ? state.offset + 1 : 0;
+      var end = Math.min(state.offset + state.limit, state.total);
+      byId("pageInfo").textContent = start + "–" + end + " of " + state.total;
+      byId("prevPage").disabled = state.offset <= 0;
+      byId("nextPage").disabled = state.offset + state.limit >= state.total;
+    }
+
+    async function loadPaths(reset) {
+      if (reset) { state.offset = 0; state.selectedId = null; }
+      var requestId = ++state.pathRequest;
+      showError(""); byId("pathStatus").textContent = "Loading...";
+      try {
+        var data = await requestJson("/api/paths?" + queryParameters().toString());
+        if (requestId !== state.pathRequest) return;
+        state.total = data.total; state.offset = data.offset; state.limit = data.limit;
+        renderPaths(data.rows); updatePager();
+        byId("pathStatus").textContent = data.rows.length + " rows loaded";
+        var selectedIsVisible = data.rows.some(function (row) { return row.path_id === state.selectedId; });
+        if (data.rows.length && (reset || !selectedIsVisible)) loadDetail(data.rows[0].path_id);
+        if (!data.rows.length) clearDetail("No timing path matches the current filters.");
+      } catch (error) {
+        if (requestId !== state.pathRequest) return;
+        showError(error.message); byId("pathStatus").textContent = "Load failed";
+      }
+    }
+
+    function clearDetail(message) {
+      state.detail = null; state.selectedId = null;
+      byId("detailContent").hidden = true; byId("detailEmpty").hidden = false;
+      byId("detailEmpty").textContent = message || "Select a timing path.";
+      byId("detailTitle").textContent = "Select a row";
+    }
+
+    function renderDetail() {
+      var data = state.detail, path = data.path, points = data.points;
+      byId("detailEmpty").hidden = true; byId("detailContent").hidden = false;
+      byId("detailTitle").textContent = "Path " + path.path_id + " · " + path.check_type;
+      byId("exportPath").href = "/api/export/" + path.path_id;
+      var fields = [
+        ["Status", "status"], ["Check", "check_type"], ["Path group", "path_group"],
+        ["Analysis view", "analysis_view"], ["Beginpoint", "beginpoint"], ["Endpoint", "endpoint"],
+        ["Slack", "slack", 4], ["Arrival", "arrival", 4], ["Required", "required_time", 4],
+        ["CPPR", "cppr_adjustment", 4], ["Uncertainty", "clock_uncertainty", 4], ["Skew", "skew", 4],
+        ["Setup", "setup_time", 4], ["Hold", "hold_time", 4], ["Recovery", "recovery_time", 4],
+        ["Removal", "removal_time", 4], ["Phase shift", "phase_shift", 4], ["Common point", "common_point"],
+        ["Launch clock", "launch_clock"], ["Launch period", "launch_clock_period", 4],
+        ["Capture clock", "capture_clock"], ["Capture period", "capture_clock_period", 4],
+        ["Exception", "applied_exception_type"]
+      ];
+      var grid = byId("detailGrid"); grid.textContent = "";
+      fields.forEach(function (field) {
+        var box = document.createElement("div"); box.className = "metric";
+        var key = document.createElement("div"); key.className = "key"; key.textContent = field[0];
+        var val = document.createElement("div"); val.className = "val"; val.textContent = formatValue(path[field[1]], field[2]);
+        val.title = val.textContent; box.appendChild(key); box.appendChild(val); grid.appendChild(box);
+      });
+      var hasCapture = points.some(function (point) { return point.section === "capture_clock"; });
+      if (path.capture_points_available) byId("captureNote").textContent = "Dedicated capture-clock point collection is available.";
+      else if (hasCapture) byId("captureNote").textContent = "Capture-clock rows were classified from the main timing-point collection.";
+      else byId("captureNote").textContent = "Capture-clock header is available; detailed capture points were not exposed by this Innovus release.";
+      byId("pointCount").textContent = points.length + " rows";
+      renderPoints(points);
+    }
+
+    function renderPoints(points) {
+      var threshold = Number(byId("delayThreshold").value);
+      if (!Number.isFinite(threshold)) threshold = 0.1;
+      var body = byId("pointBody"); body.textContent = "";
+      points.forEach(function (point) {
+        var tr = document.createElement("tr"); tr.className = "section-" + (point.section || "data_path");
+        tr.appendChild(makeCell(point.point_index, "num"));
+        tr.appendChild(makeCell(point.section)); tr.appendChild(makeCell(point.object_name));
+        tr.appendChild(makeCell(point.instance_name)); tr.appendChild(makeCell(point.cell_name));
+        tr.appendChild(makeCell(point.arc)); tr.appendChild(makeCell(point.transition_type));
+        var delayClass = "num" + (point.delay !== null && point.delay >= threshold ? " high-delay" : "");
+        tr.appendChild(makeCell(point.delay, delayClass)); tr.appendChild(makeCell(point.arrival, "num"));
+        tr.appendChild(makeCell(point.slew, "num")); tr.appendChild(makeCell(point.fanout, "num"));
+        tr.appendChild(makeCell(point.load, "num")); tr.appendChild(makeCell(point.x, "num"));
+        tr.appendChild(makeCell(point.y, "num")); body.appendChild(tr);
+      });
+    }
+
+    async function loadDetail(pathId) {
+      state.selectedId = pathId;
+      var requestId = ++state.detailRequest;
+      Array.prototype.forEach.call(byId("pathBody").children, function (row) {
+        row.classList.toggle("selected", Number(row.dataset.pathId) === pathId);
+      });
+      byId("detailTitle").textContent = "Loading path " + pathId + "...";
+      try {
+        var detail = await requestJson("/api/path/" + pathId);
+        if (requestId !== state.detailRequest || state.selectedId !== pathId) return;
+        state.detail = detail; renderDetail();
+      } catch (error) {
+        if (requestId !== state.detailRequest) return;
+        showError(error.message); clearDetail("Failed to load path detail.");
+      }
+    }
+
+    byId("filterForm").addEventListener("submit", function (event) { event.preventDefault(); loadPaths(true); });
+    byId("clearFilters").addEventListener("click", function () {
+      ["checkType", "pathGroup", "analysisView", "pageSize"].forEach(function (id) { byId(id).selectedIndex = id === "pageSize" ? 2 : 0; });
+      ["beginpoint", "endpoint", "slackMin", "slackMax"].forEach(function (id) { byId(id).value = ""; });
+      byId("violOnly").checked = false; loadPaths(true);
+    });
+    byId("prevPage").addEventListener("click", function () { state.offset = Math.max(0, state.offset - state.limit); loadPaths(false); });
+    byId("nextPage").addEventListener("click", function () { state.offset += state.limit; loadPaths(false); });
+    byId("delayThreshold").addEventListener("input", function () { if (state.detail) renderPoints(state.detail.points); });
+
+    Promise.all([loadMeta(), loadPaths(true)]).catch(function (error) {
+      showError(error.message); byId("serverStatus").textContent = "Database error";
+    });
+  </script>
+</body>
+</html>
