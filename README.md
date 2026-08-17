@@ -1,36 +1,41 @@
-# EasyTime V1.1
+# EasyTime V1.2
 
-EasyTime is a desktop timing-path viewer for Innovus data.  It deliberately
+EasyTime is a local timing-path viewer for Innovus data.  It deliberately
 keeps collection, processing, and display separate:
 
 1. `innovus_export_easytime.tcl` reads Innovus timing collections and writes
    stable CSV files.
 2. `easytime.py` streams those CSVs into an indexed SQLite database.
-3. The Qt GUI queries filtered paths and lazy-loads timing points only for
-   the selected path.
+3. The dependency-free web viewer or optional Qt GUI queries filtered paths
+   and lazy-loads timing points only for the selected path.
 
 No formatted `report_timing` text is parsed, so changing report columns does
 not break the Python side.
 
-V1.1 removes `from __future__ import annotations` and all Python 3.9/3.10-only
+V1.1 removed `from __future__ import annotations` and all Python 3.9/3.10-only
 type-hint syntax, allowing the core, CLI, and matching Qt GUI to run on Python
 3.6 and newer.
+
+V1.2 adds a local-only web viewer. It uses only Python's standard library,
+binds permanently to `127.0.0.1`, and performs no online deployment or external
+network request.
 
 ## Requirements
 
 - Innovus for the Tcl export step
 - Python 3.6 or newer
-- PySide2 on Python 3.6–3.8, or PySide6 on Python 3.9+
-- Python standard library only for import, query, summary, and CSV export
+- Python standard library only for export processing, SQLite, CLI, and local web
+- Optional Qt GUI: PySide2 on Python 3.6–3.8, or PySide6 on Python 3.9+
 
-Install the matching Qt binding in your user environment; `sudo` is not needed:
+The recommended web viewer requires no installation. Only install the matching
+Qt binding if you want the optional desktop GUI; `sudo` is not needed:
 
 ```bash
 python3 -m pip install --user -r requirements.txt
 ```
 
-If your compute node has no display, run the GUI through your normal X11/VNC
-environment.  The import-only CLI works without PySide2/PySide6 and without a display.
+If your compute node has no display, the web viewer and CLI still work without
+PySide2/PySide6. The optional Qt GUI requires the normal X11/VNC environment.
 
 ## 1. Export from Innovus
 
@@ -88,7 +93,53 @@ python3 easytime.py --import-dir sample --database sample/easytime.db --import-o
 python3 easytime.py --database sample/easytime.db --summary
 ```
 
-## 3. Start the GUI
+## 3. Start the local web viewer (recommended)
+
+No pip package, Qt, Tkinter, Streamlit, internet connection, or web deployment
+is required:
+
+```bash
+python3 easytime_web.py --database easytime.db
+```
+
+Open the URL printed in the terminal, normally:
+
+```text
+http://127.0.0.1:8765/
+```
+
+The host is intentionally not configurable: EasyTime listens only on the local
+loopback interface. Choose another local port if needed:
+
+```bash
+python3 easytime_web.py --database easytime.db --port 8877
+```
+
+Optionally ask Python to open the default browser:
+
+```bash
+python3 easytime_web.py --database easytime.db --open-browser
+```
+
+Import and start in one command:
+
+```bash
+python3 easytime_web.py \
+  --import-dir easytime_export \
+  --database easytime.db
+```
+
+The web viewer reads SQLite through paged local API calls. It displays at most
+500 paths per request and loads timing points only after a path is selected.
+All data remains on the machine running EasyTime.
+
+For csh:
+
+```csh
+./run_easytime_web.csh --database easytime.db
+```
+
+## 4. Start the optional Qt GUI
 
 ```bash
 python3 easytime.py --database easytime.db
@@ -139,7 +190,7 @@ releases.  The exporter safely probes these candidates:
 - `other_end_points`
 
 If none exists, EasyTime still exports capture-clock header information and
-shows a clear note in the GUI. It does not silently fall back to parsing
+shows a clear note in both viewers. It does not silently fall back to parsing
 formatted timing text. To support another release, add its confirmed collection
 property to the candidate list in `easytime_first_collection_property`.
 
@@ -157,8 +208,9 @@ python3 -m unittest discover -s tests -v
 ```
 
 These tests cover import, database replacement, filter behavior, hierarchy text
-search, timing-point lazy query, section reconstruction, and selected-path CSV
-export.
+search, timing-point lazy query, section reconstruction, selected-path CSV
+export, loopback-only binding, paged web API, local detail loading, read-only
+behavior, and browser security headers.
 
 ## V1 boundary
 

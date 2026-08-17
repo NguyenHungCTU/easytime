@@ -208,7 +208,7 @@ POINT_COLUMNS = (
 class EasyTimeWindow(QMainWindow):
     def __init__(self, database: Optional[Union[str, Path]] = None) -> None:
         super().__init__()
-        self.setWindowTitle("EasyTime V1.1")
+        self.setWindowTitle("EasyTime V1.2")
         self.resize(1500, 900)
         self.database = None  # type: Optional[EasyTimeDatabase]
         self.database_path = None  # type: Optional[Path]
@@ -423,7 +423,7 @@ class EasyTimeWindow(QMainWindow):
         self.selected_path_id = None
         self._populate_filters()
         self._set_database_enabled(True)
-        self.setWindowTitle(f"EasyTime V1.1 — {self.database_path.name}")
+        self.setWindowTitle(f"EasyTime V1.2 — {self.database_path.name}")
         self.refresh_paths()
         return True
 

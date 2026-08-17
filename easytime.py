@@ -101,6 +101,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                 print(
                     "A supported Qt binding is not installed. Install it without sudo using:\n"
                     "  python3 -m pip install --user -r requirements.txt\n\n"
+                    "Or run the dependency-free local web viewer:\n"
+                    "  python3 easytime_web.py --database easytime.db\n\n"
                     "The importer and CLI remain usable with --import-only, --summary, "
                     "or --export-path.",
                     file=sys.stderr,
